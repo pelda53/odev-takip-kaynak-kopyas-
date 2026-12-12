@@ -1,0 +1,39 @@
+# Varsayılan:   docker compose up --build            -> uygulama + SQLite (http://localhost:8000)
+# SQL Server:   docker compose --profile mssql up -d mssql   (yalnızca veritabanını başlatır;
+#               uygulamayı yerelde DB_BACKEND=mssql ile çalıştırın, bkz. README)
+services:
+  app:
+    build: .
+    image: odev-takip:local
+    ports:
+      - "8000:8000"
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-yerel-gelistirme-anahtari}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-1234}
+      SEED_DEMO: "1"
+      LOG_LEVEL: INFO
+    volumes:
+      - app_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  mssql:
+    profiles: ["mssql"]
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64          # Apple Silicon (M1-M4) için gerekli
+    container_name: odev-mssql
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD tanımlayın}
+      MSSQL_PID: Developer
+    ports:
+      - "1434:1433"                # 1433 başka bir konteynerde doluysa çakışmasın
+    volumes:
+      - mssql_data:/var/opt/mssql
+
+volumes:
+  app_data:
+  mssql_data:

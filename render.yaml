@@ -1,0 +1,21 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Render panelinde New + Blueprint ile bu depoyu bağlayın.
+services:
+  - type: web
+    name: odev-takip
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    # Dağıtımı GitHub Actions (CI testleri geçince) deploy hook ile tetikler
+    autoDeploy: false
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: SEED_DEMO
+        value: "1"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DEMO_PASSWORD
+        sync: false        # panelde sizden istenir; öğretmen ve demo öğrenci şifresi olur

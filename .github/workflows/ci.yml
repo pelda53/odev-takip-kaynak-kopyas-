@@ -1,0 +1,110 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # 1) Otomatik testler (her push ve pull request'te)
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Bağımlılıkları kur
+        run: pip install -r requirements-dev.txt
+      - name: Testleri çalıştır
+        run: pytest --cov=odevtakip --cov-report=term-missing --junitxml=test-results.xml
+      - name: Test sonuçlarını sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-py${{ matrix.python-version }}
+          path: test-results.xml
+
+  # 2) Docker imajını derle ve konteyneri gerçekten çalıştırıp /health ile doğrula
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: İmajı derle
+        run: docker build -t odev-takip:ci .
+      - name: Konteyneri çalıştır
+        run: docker run -d --name odev-takip -p 8000:8000 -e SECRET_KEY=ci-anahtari odev-takip:ci
+      - name: Sağlık kontrolü (health check)
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/health; then echo; exit 0; fi
+            sleep 2
+          done
+          echo "Konteyner sağlıklı hale gelmedi"; docker logs odev-takip; exit 1
+      - name: Konteyner günlükleri
+        if: always()
+        run: docker logs odev-takip
+
+  # 3) Sürekli dağıtım: yalnızca main dalına push sonrası
+  deploy:
+    needs: docker
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: İmaj adını küçük harfe çevir
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: İmajı GitHub Container Registry'ye gönder
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+      - name: Render dağıtımını tetikle
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "RENDER_DEPLOY_HOOK_URL tanımlı değil; bulut dağıtımı atlandı."
+          else
+            curl -fsS -X POST "${HOOK}&ref=${GITHUB_SHA}"
+            echo "Render dağıtımı tetiklendi."
+          fi
+      - name: Dağıtım sonrası doğrulama (smoke test)
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "APP_URL değişkeni tanımlı değil; doğrulama atlandı."; exit 0
+          fi
+          for i in $(seq 1 30); do
+            out=$(curl -fsS "$APP_URL/health" || true)
+            echo "$out"
+            if echo "$out" | grep -q "$GITHUB_SHA"; then
+              echo "Yeni sürüm bulutta çalışıyor ve sağlıklı."; exit 0
+            fi
+            sleep 20
+          done
+          echo "Zaman aşımı: $GITHUB_SHA sürümü $APP_URL adresinde görünmedi."; exit 1

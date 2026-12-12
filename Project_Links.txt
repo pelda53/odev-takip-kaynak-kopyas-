@@ -1,0 +1,12 @@
+Proje: 8. Sınıf Matematik Ödev Takip Sistemi (YZM6443 Bulut ve DevOps)
+
+1) Git Repository URL : https://github.com/<kullanici>/<depo>
+   - Kaynak kod, Git geçmişi (feature branch + PR), testler, Dockerfile, CI/CD yapılandırması
+2) Kanban Board URL   : https://github.com/users/<kullanici>/projects/<no>
+   - Description, Acceptance Criteria ve Evidence bilgileri tamamlanmış görev kartları
+3) Cloud Application URL : https://<uygulama-adi>.onrender.com
+   - Sağlık kontrolü: https://<uygulama-adi>.onrender.com/health
+4) CI/CD Pipeline URL : https://github.com/<kullanici>/<depo>/actions
+   - Başarılı çalıştırma: https://github.com/<kullanici>/<depo>/actions/runs/<no>
+
+(<...> alanlarını kendi bağlantılarınızla değiştirin.)

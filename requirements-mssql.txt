@@ -1,0 +1,3 @@
+# SQL Server kullanmak isterseniz (DB_BACKEND=mssql)
+-r requirements.txt
+pyodbc>=5.0
